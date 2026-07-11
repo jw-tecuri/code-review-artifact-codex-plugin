@@ -1,0 +1,37 @@
+{
+  "name": "code-review-artifact",
+  "version": "0.1.0+codex.20260711070553",
+  "description": "Create junior-friendly Markdown and standalone HTML code-review reports with prioritized findings, validation results, and syntax-highlighted snippets.",
+  "author": {
+    "name": "jw-tecuri",
+    "url": "https://github.com/jw-tecuri"
+  },
+  "repository": "https://github.com/jw-tecuri/code-review-artifact-codex-plugin",
+  "license": "MIT",
+  "keywords": [
+    "codex",
+    "skills",
+    "code-review",
+    "html",
+    "markdown",
+    "mentoring"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Code Review Artifact",
+    "shortDescription": "Junior-friendly Markdown and HTML code reviews.",
+    "longDescription": "Code Review Artifact creates private, durable Markdown and self-contained script-free HTML reports for branch, pull-request, patch, or local-diff reviews. It prioritizes actionable mentoring feedback, validation outcomes, clickable file references, and syntax-highlighted code snippets.",
+    "developerName": "jw-tecuri",
+    "category": "Productivity",
+    "capabilities": [
+      "Code Review",
+      "Local Artifacts",
+      "Mentoring"
+    ],
+    "defaultPrompt": [
+      "Use $code-review-artifact to review this branch and create junior-friendly Markdown and HTML artifacts.",
+      "Use $code-review-artifact to review this pull request and prioritize actionable feedback."
+    ],
+    "brandColor": "#0D6978"
+  }
+}

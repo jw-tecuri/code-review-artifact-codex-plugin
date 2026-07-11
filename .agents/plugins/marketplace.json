@@ -1,0 +1,20 @@
+{
+  "name": "code-review-artifact-codex-plugin",
+  "interface": {
+    "displayName": "Code Review Artifact Codex Plugin"
+  },
+  "plugins": [
+    {
+      "name": "code-review-artifact",
+      "source": {
+        "source": "local",
+        "path": "./plugins/code-review-artifact"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

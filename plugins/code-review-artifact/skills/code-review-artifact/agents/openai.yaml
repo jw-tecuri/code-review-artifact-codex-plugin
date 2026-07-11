@@ -1,0 +1,4 @@
+interface:
+  display_name: "Code Review Artifact"
+  short_description: "Generate code-review artifact files"
+  default_prompt: "Use $code-review-artifact to review this branch and create a junior-friendly Markdown and HTML report with prioritized, constructive feedback, focused code snippets, and verification steps."

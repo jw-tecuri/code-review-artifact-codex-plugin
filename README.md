@@ -1,0 +1,35 @@
+# Code Review Artifact Codex Plugin
+
+Code Review Artifact packages the `$code-review-artifact` skill for Codex. It reviews branches, pull requests, patches, and local diffs, then creates two durable review artifacts: Markdown and a self-contained, script-free HTML report under Python's writable system-temp directory by default.
+
+The report is designed primarily for constructive feedback to junior developers. It emphasizes evidence-based strengths, prioritized next actions, focused syntax-highlighted snippets, concrete recommendations, and verification steps. Generated artifacts stay outside the active repository by default in a private system-temp directory.
+
+## Install
+
+Add this repository as a Codex plugin marketplace:
+
+```bash
+codex plugin marketplace add jw-tecuri/code-review-artifact-codex-plugin
+```
+
+Then open the Codex plugin directory and install **Code Review Artifact** from the `code-review-artifact-codex-plugin` marketplace.
+
+## Use
+
+Start a new Codex thread after installing, then ask:
+
+```text
+Use $code-review-artifact to review this branch and create Markdown and HTML review artifacts.
+```
+
+The skill records validation commands individually, distinguishes executed and blocked checks, renders affected files as a collapsed section, and presents each finding with priority, evidence, impact, a focused code excerpt, a recommended change, and verification guidance. Artifact creation and pruning are serialized across concurrent invocations, files are created with private permissions from the first write, and abandoned pending output is recovered by the next invocation.
+
+## Contents
+
+- `.agents/plugins/marketplace.json`: plugin marketplace catalog.
+- `plugins/code-review-artifact`: Codex plugin package.
+- `plugins/code-review-artifact/skills/code-review-artifact`: bundled skill, renderer, artifact writer, and regression tests.
+
+## License
+
+MIT
