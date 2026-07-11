@@ -786,11 +786,13 @@ Keep → — − … and\u00a0spacing exactly.
 
 ## Validierungsstatus
 
-| Prüfung | Status | Ergebnis |
+| Prüfung | Ergebnis | Status |
 | --- | --- | --- |
-| `npm test` | Erfolgreich | 142 Tests bestanden |
-| Integration tests | Fehlgeschlagen | 1 Test fehlgeschlagen |
-| `git diff | sed` | Erfolgreich | Ausgabe enthält A \\| B |
+| `npm test` | 142 Tests bestanden | Erfolgreich |
+| Integration tests | 1 Test fehlgeschlagen | Fehlgeschlagen |
+| `git diff | sed` | Ausgabe enthält A \\| B | Erfolgreich |
+| `git diff --check` | Keine Whitespace-Fehler | Fehlgeschlagen |
+| Notiz-E2E | Backend auf localhost:8080 nicht erreichbar; Umgebungsblocker | Fehlgeschlagen |
 
 ---
 
@@ -859,8 +861,20 @@ Extract the repeated mapping.
             self.assertIn('<div class="metric-value">18</div>', html_text)
             self.assertIn('class="validation-panel"', html_text)
             self.assertIn('<h2 id="validation-status-title">Validierungsstatus</h2>', html_text)
+            self.assertIn('<th>Prüfung</th><th>Ergebnis</th><th>Status</th>', html_text)
             self.assertIn('<code>git diff | sed</code>', html_text)
             self.assertIn('Ausgabe enthält A | B', html_text)
+            self.assertIn(
+                '<code>git diff --check</code></td><td data-label="Ergebnis">Keine Whitespace-Fehler</td>'
+                '<td data-label="Status"><span class="validation-badge validation-pass">Erfolgreich</span>',
+                html_text,
+            )
+            self.assertIn(
+                '<td data-label="Prüfung">Notiz-E2E</td><td data-label="Ergebnis">'
+                'Backend auf localhost:8080 nicht erreichbar; Umgebungsblocker</td>'
+                '<td data-label="Status"><span class="validation-badge validation-skipped">Nicht ausgeführt</span>',
+                html_text,
+            )
             self.assertIn('<section class="metrics" aria-label="Review-Kennzahlen">', html_text)
             self.assertNotIn('<div class="meta-label">Teststand</div>', html_text)
             self.assertNotIn('<section class="section" id="validation-status">', html_text)

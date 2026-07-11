@@ -564,11 +564,13 @@ h2 { color: var(--text-strong); font-size: clamp(1.25rem, 2vw, 1.55rem); }
 .validation-panel-header h2 { margin: 0; font-size: 1rem; }
 .validation-summary { color: var(--text-muted); font-size: 0.72rem; }
 .validation-table-wrap { overflow-x: auto; }
-.validation-table { min-width: 720px; }
+.validation-table { min-width: 720px; table-layout: fixed; }
+.validation-table col:last-child { width: 9rem; }
 .validation-table th { color: var(--text-muted); background: var(--surface); }
-.validation-table td:first-child { width: 31%; color: var(--text-strong); font-family: "SFMono-Regular", Consolas, monospace; }
+.validation-table td:first-child { color: var(--text-strong); font-family: "SFMono-Regular", Consolas, monospace; }
 .validation-table td:first-child code { font: inherit; }
-.validation-table td:nth-child(2) { width: 17%; }
+.validation-table th:last-child,
+.validation-table td:last-child { white-space: nowrap; }
 .validation-badge {
   display: inline-block;
   padding: 2px 7px;
@@ -644,9 +646,10 @@ h2 { color: var(--text-strong); font-size: clamp(1.25rem, 2vw, 1.55rem); }
   .validation-table tbody tr:first-child { border-top: 0; }
   .validation-table td { padding: 0; border: 0; }
   .validation-table td:first-child,
-  .validation-table td:nth-child(2) { width: auto; }
-  .validation-table td:nth-child(3) { grid-column: 1 / -1; color: var(--text-muted); }
-  .validation-table td:nth-child(3)::before {
+  .validation-table td:nth-child(3) { width: auto; }
+  .validation-table td:nth-child(2) { grid-column: 1 / -1; color: var(--text-muted); }
+  .validation-table td:nth-child(3) { grid-column: 2; grid-row: 1; }
+  .validation-table td:nth-child(2)::before {
     margin-right: 5px;
     color: var(--text-strong);
     content: attr(data-label) ":";
@@ -956,18 +959,37 @@ def derived_verdict(
 
 def validation_status_key(value: str) -> str:
     normalized = normalize_anchor_text(plain_inline_value(value)).casefold()
+    zero_failure_pattern = (
+        r"\b(?:0|zero|no|kein(?:e|en)?)\s+"
+        r"(?:(?:tests?|whitespace|nachgewiesene[nr]?|proven)\s*[- ]?)?"
+        r"(?:fehlgeschlagen|failed|fail(?:ure)?s?|errors?|fehler|nicht bestanden)\b"
+    )
+    has_zero_failures = bool(re.search(zero_failure_pattern, normalized))
     without_zero_failures = re.sub(
-        r"\b(?:0|zero|no|kein(?:e|en)?|keine)\s+(?:tests?\s+)?(?:fehlgeschlagen|failed|fail(?:ure)?s?|errors?|fehler|nicht bestanden)\b",
+        zero_failure_pattern,
         "",
         normalized,
     )
+    environment_blocked = re.search(
+        r"\b(?:umgebungsblocker|environment blocker|"
+        r"(?:backend|keycloak|service|server|database|datenbank|identity provider|identitätsanbieter|idp)"
+        r"\b.{0,50}\b(?:nicht erreichbar|nicht verfügbar|not reachable|unreachable|unavailable|"
+        r"not available|connection refused|verbindung abgelehnt))",
+        normalized,
+    )
+    not_executed = re.search(
+        r"\b(?:nicht ausgeführt|wurde nicht ausgeführt|nicht gestartet|"
+        r"not run|not executed|did not run|was not run|not started|"
+        r"skipped|übersprungen|command not found|befehl nicht gefunden)\b",
+        normalized,
+    )
+    if environment_blocked or not_executed:
+        return "skipped"
     if re.search(
         r"\b(?:fehlgeschlagen|failed|fail(?:ure)?s?|errors?|fehler|nicht bestanden)\b",
         without_zero_failures,
     ):
         return "fail"
-    if re.search(r"\b(?:nicht ausgeführt|not run|not executed|skipped|übersprungen)\b", normalized):
-        return "skipped"
     successful = re.search(r"\b(?:erfolgreich|success|successful|passed|bestanden|erkannt|green)\b", normalized)
     lifecycle_only = re.search(r"\b(?:offen|beendet|terminated|stayed open|remained open)\b", normalized)
     material_warning = re.search(r"\b(?:budgetwarnung|budget warning|abgebrochen|incomplete|unvollständig)\b", normalized)
@@ -976,6 +998,8 @@ def validation_status_key(value: str) -> str:
     if re.search(r"\b(?:warnung|budgetwarnung|warning|offen|abgebrochen|beendet|incomplete|unvollständig)\b", normalized):
         return "warning"
     if successful:
+        return "pass"
+    if has_zero_failures:
         return "pass"
     return "info"
 
@@ -1146,20 +1170,32 @@ def validation_entries_from_section(lines: list[str], language: str) -> list[Val
             if is_markdown_table_separator(cells):
                 continue
             rows.append(cells)
+        header_cells = [normalize_anchor_text(plain_inline_value(cell)).casefold() for cell in rows[0]] if rows else []
+
+        def header_index(names: set[str], fallback: int) -> int:
+            return next((index for index, cell in enumerate(header_cells) if cell in names), fallback)
+
+        check_index = header_index({"prüfung", "check"}, 0)
+        status_index = header_index({"status"}, 1)
+        outcome_index = header_index({"ergebnis", "outcome", "result"}, 2)
         entries: list[ValidationEntry] = []
         for cells in rows[1:]:
             if not cells or not cells[0]:
                 continue
-            if len(cells) >= 3:
-                check, status, outcome = cells[0], cells[1], cells[2]
+            if len(cells) >= 3 and max(check_index, status_index, outcome_index) < len(cells):
+                check = cells[check_index]
+                status = cells[status_index]
+                outcome = cells[outcome_index]
                 explicit_status_key = explicit_validation_status_key(status)
                 status_key = explicit_status_key
                 if explicit_status_key is None:
                     status_key = validation_status_key(f"{status} {outcome}")
                 else:
                     outcome_key = validation_status_key(outcome)
-                    if outcome_key == "fail" or (
-                        explicit_status_key == "pass" and outcome_key == "warning"
+                    if (
+                        outcome_key in {"fail", "skipped"}
+                        or (explicit_status_key == "pass" and outcome_key == "warning")
+                        or (explicit_status_key == "fail" and outcome_key == "pass")
                     ):
                         status_key = outcome_key
                 source_status = plain_inline_value(status)
@@ -1207,15 +1243,15 @@ def render_validation_panel(entries: list[ValidationEntry], language: str) -> st
     if not entries:
         return ""
     german = language.casefold().startswith("de")
-    headers = ("Prüfung", "Status", "Ergebnis") if german else ("Check", "Status", "Outcome")
+    headers = ("Prüfung", "Ergebnis", "Status") if german else ("Check", "Outcome", "Status")
     title = "Validierungsstatus" if german else "Validation status"
     rows = []
     for entry in entries:
         rows.append(
             "<tr>"
             f'<td data-label="{html.escape(headers[0], quote=True)}">{inline_markdown(entry.check)}</td>'
-            f'<td data-label="{html.escape(headers[1], quote=True)}"><span class="validation-badge validation-{entry.status_key}">{inline_markdown(entry.status)}</span></td>'
-            f'<td data-label="{html.escape(headers[2], quote=True)}">{inline_markdown(entry.outcome)}</td>'
+            f'<td data-label="{html.escape(headers[1], quote=True)}">{inline_markdown(entry.outcome)}</td>'
+            f'<td data-label="{html.escape(headers[2], quote=True)}"><span class="validation-badge validation-{entry.status_key}">{inline_markdown(entry.status)}</span></td>'
             "</tr>"
         )
     return (
@@ -1224,7 +1260,8 @@ def render_validation_panel(entries: list[ValidationEntry], language: str) -> st
         f'<h2 id="validation-status-title">{title}</h2>'
         f'<span class="validation-summary">{html.escape(validation_summary(entries, language))}</span>'
         "</div>"
-        '<div class="validation-table-wrap"><table class="validation-table"><thead><tr>'
+        '<div class="validation-table-wrap"><table class="validation-table">'
+        '<colgroup><col><col><col></colgroup><thead><tr>'
         + "".join(f"<th>{html.escape(header)}</th>" for header in headers)
         + "</tr></thead><tbody>"
         + "".join(rows)

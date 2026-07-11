@@ -27,6 +27,7 @@ from render_review_html import (
     validation_status_key,
     validation_entries_from_section,
     validation_entries_from_text,
+    render_validation_panel,
     validation_summary,
     verdict_style,
 )
@@ -185,6 +186,8 @@ class ThemeCssTests(unittest.TestCase):
         self.assertIn("font-family: inherit", nested_css_block(".meta-value code"))
         self.assertIn("font-size: inherit", nested_css_block(".meta-value code"))
         self.assertIn("font: inherit", nested_css_block(".validation-table td:first-child code"))
+        self.assertIn("table-layout: fixed", nested_css_block("\n.validation-table {"))
+        self.assertIn("width: 9rem", nested_css_block(".validation-table col:last-child"))
         self.assertIn(".finding.action-before-merge", CSS)
         self.assertIn("--finding-color: var(--critical)", nested_css_block(".finding.action-before-merge"))
         self.assertIn(".action-badge.action-before-merge", CSS)
@@ -607,6 +610,25 @@ class ValidationTests(unittest.TestCase):
             with self.subTest(outcome=outcome):
                 self.assertEqual(validation_status_key(outcome), "fail")
 
+    def test_non_execution_evidence_wins_over_zero_error_wording(self) -> None:
+        for outcome in (
+            "No errors because the command did not run",
+            "Keine Fehler, weil der Befehl nicht ausgeführt wurde",
+            "0 failed; command not found",
+            "Keine Whitespace-Fehler; Test nicht gestartet",
+        ):
+            with self.subTest(outcome=outcome):
+                self.assertEqual(validation_status_key(outcome), "skipped")
+
+    def test_equivalent_environment_blockers_are_not_reported_as_failures(self) -> None:
+        for outcome in (
+            "Identity provider unavailable; 1 login error",
+            "Identitätsanbieter nicht erreichbar; 1 Login-Fehler",
+            "Database connection refused; test runner failed",
+        ):
+            with self.subTest(outcome=outcome):
+                self.assertEqual(validation_status_key(outcome), "skipped")
+
     def test_validation_table_is_extracted_from_report_body(self) -> None:
         lines = [
             "## Validierungsstatus",
@@ -654,6 +676,45 @@ class ValidationTests(unittest.TestCase):
 
         self.assertEqual([entry.status_key for entry in entries], ["fail", "warning"])
         self.assertEqual([entry.status for entry in entries], ["Failed", "Warning"])
+
+    def test_factual_outcome_corrects_failed_status_and_environment_blocker(self) -> None:
+        entries = validation_entries_from_section(
+            [
+                "| Prüfung | Status | Ergebnis |",
+                "| --- | --- | --- |",
+                "| `git diff --check` | Fehlgeschlagen | Keine Whitespace-Fehler |",
+                "| E2E | Fehlgeschlagen | Backend nicht erreichbar; 1 Login-Fehler; Umgebungsblocker |",
+            ],
+            "de",
+        )
+
+        self.assertEqual([entry.status_key for entry in entries], ["pass", "skipped"])
+        self.assertEqual([entry.status for entry in entries], ["Erfolgreich", "Nicht ausgeführt"])
+
+    def test_new_status_last_table_order_is_parsed_by_header(self) -> None:
+        entries = validation_entries_from_section(
+            [
+                "| Prüfung | Ergebnis | Status |",
+                "| --- | --- | --- |",
+                "| `git diff --check` | Keine Whitespace-Fehler | Erfolgreich |",
+                "| E2E | Backend nicht erreichbar | Nicht ausgeführt |",
+            ],
+            "de",
+        )
+
+        self.assertEqual([entry.check for entry in entries], ["`git diff --check`", "E2E"])
+        self.assertEqual([entry.status_key for entry in entries], ["pass", "skipped"])
+        self.assertEqual([entry.outcome for entry in entries], ["Keine Whitespace-Fehler", "Backend nicht erreichbar"])
+
+    def test_validation_panel_places_compact_status_column_last(self) -> None:
+        rendered = render_validation_panel(
+            [ValidationEntry("`npm test`", "Erfolgreich", "42 Tests bestanden", "pass")],
+            "de",
+        )
+
+        self.assertIn("<th>Prüfung</th><th>Ergebnis</th><th>Status</th>", rendered)
+        self.assertLess(rendered.index("42 Tests bestanden"), rendered.index("validation-badge"))
+        self.assertIn("<colgroup><col><col><col></colgroup>", rendered)
 
     def test_table_rows_preserve_inline_code_and_escaped_pipes(self) -> None:
         row = r"| `git diff | sed` | Erfolgreich | Ausgabe enthält A \| B |"

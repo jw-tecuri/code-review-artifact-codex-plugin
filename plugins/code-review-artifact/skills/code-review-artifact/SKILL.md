@@ -41,12 +41,12 @@ Use this structure unless the user provides a stronger format:
 
 ## Validierungsstatus
 
-| Prüfung | Status | Ergebnis |
+| Prüfung | Ergebnis | Status |
 | --- | --- | --- |
-| `npm run lint` | Erfolgreich | Keine Lint-Befunde |
-| `npm run build` | Warnung | Build erfolgreich; bestehende Budgetwarnung |
-| `npm test` | Fehlgeschlagen | 1 von 1.583 Tests fehlgeschlagen |
-| Notiz-E2E | Nicht ausgeführt | Backend und Keycloak nicht verfügbar |
+| `npm run lint` | Keine Lint-Befunde | Erfolgreich |
+| `npm run build` | Build erfolgreich; bestehende Budgetwarnung | Warnung |
+| `npm test` | 1 von 1.583 Tests fehlgeschlagen | Fehlgeschlagen |
+| Notiz-E2E | Backend und Keycloak nicht verfügbar | Nicht ausgeführt |
 
 ---
 
@@ -132,10 +132,13 @@ Use the title separator ` – ` between branch/ticket and subject; the HTML rend
 For validation results:
 
 - Put exactly one executed, skipped, or blocked check in each table row; never combine multiple commands in one row.
+- Keep the column order `Prüfung | Ergebnis | Status` so the compact status column stays at the end.
 - Put the exact command or a concise manual-check name in `Prüfung`.
 - Use only `Erfolgreich`, `Warnung`, `Fehlgeschlagen`, or `Nicht ausgeführt` in `Status`.
 - Keep `Ergebnis` short and factual; record counts, warnings, failure details, or the reason a check could not run.
 - Classify the check result, not the lifecycle of its runner. If all assertions report `SUCCESS` / `PASSED` but a watch or Karma process remains open and must be terminated, use `Erfolgreich` and mention that lifecycle issue in `Ergebnis`. Use `Warnung` only when the check result itself is degraded or uncertain.
+- Use `Erfolgreich` when `git diff --check` exits cleanly or reports no whitespace errors. A displayed commit range or abbreviated command is context, not failure evidence.
+- Use `Nicht ausgeführt` when missing infrastructure (for example an unreachable backend, database, or identity provider) prevents an E2E suite from exercising the reviewed behavior. Record the blocker and any runner exit in `Ergebnis`; do not label the check `Fehlgeschlagen` unless the application behavior was actually exercised and an assertion failed.
 - Omit header-level `Teststand` metadata and never duplicate validation results elsewhere in the report.
 
 The renderer converts legacy semicolon-separated `Teststand` metadata for compatibility. It initially collapses `Betroffene Dateien` / `Affected files`. Include `Urteil`, `Dateien geprüft`, `Handlungsbedarf`, and `Datei` in new reports. Treat category, technical severity, ID, and confidence as optional tracking metadata.
