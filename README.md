@@ -24,6 +24,8 @@ Use $code-review-artifact to review this branch and create Markdown and HTML rev
 
 The skill records validation commands individually, distinguishes executed and blocked checks, renders affected files as a collapsed section, and presents each finding with priority, evidence, impact, a focused code excerpt, a recommended change, and verification guidance. Artifact creation and pruning are serialized across concurrent invocations, files are created with private permissions from the first write, and abandoned pending output is recovered by the next invocation.
 
+For reliable transport, the writer can consume an existing UTF-8 Markdown file with `--markdown-file` and optionally reject a mismatched `--expected-sha256`. Every successful manifest includes byte counts, SHA-256 digests, code-block fidelity, and class-order-independent semantic HTML validation. Existing artifacts can be rechecked with the bundled `validate_review_artifacts.py --manifest ...` command.
+
 ## Contents
 
 - `.agents/plugins/marketplace.json`: plugin marketplace catalog.

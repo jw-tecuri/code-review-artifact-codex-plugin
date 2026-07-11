@@ -1,6 +1,6 @@
 {
   "name": "code-review-artifact",
-  "version": "0.1.0+codex.20260711070553",
+  "version": "0.1.0+codex.20260711093042",
   "description": "Create junior-friendly Markdown and standalone HTML code-review reports with prioritized findings, validation results, and syntax-highlighted snippets.",
   "author": {
     "name": "jw-tecuri",

@@ -58,7 +58,7 @@ def secure_directory(path: Path) -> None:
     path.chmod(PRIVATE_DIR_MODE)
 
 
-def write_private_text(path: Path, content: str, *, exclusive: bool = True) -> None:
+def write_private_bytes(path: Path, content: bytes, *, exclusive: bool = True) -> None:
     flags = os.O_WRONLY | os.O_CREAT
     flags |= os.O_EXCL if exclusive else os.O_TRUNC
     if hasattr(os, "O_NOFOLLOW"):
@@ -66,7 +66,7 @@ def write_private_text(path: Path, content: str, *, exclusive: bool = True) -> N
     fd = os.open(path, flags, PRIVATE_FILE_MODE)
     try:
         os.fchmod(fd, PRIVATE_FILE_MODE)
-        file = os.fdopen(fd, "w", encoding="utf-8")
+        file = os.fdopen(fd, "wb")
         fd = -1
         with file:
             file.write(content)
@@ -80,6 +80,10 @@ def write_private_text(path: Path, content: str, *, exclusive: bool = True) -> N
     finally:
         if fd >= 0:
             os.close(fd)
+
+
+def write_private_text(path: Path, content: str, *, exclusive: bool = True) -> None:
+    write_private_bytes(path, content.encode("utf-8"), exclusive=exclusive)
 
 
 def replace_private_text(path: Path, content: str) -> None:

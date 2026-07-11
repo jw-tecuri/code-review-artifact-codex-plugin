@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import fcntl
+import hashlib
 import io
 import os
 import subprocess
@@ -86,6 +87,15 @@ class ArtifactFilenameTests(unittest.TestCase):
         self.assertIn("python3 <skill_dir>/scripts/create_review_artifacts.py", skill)
         self.assertNotIn("/Users/", skill)
 
+    def test_skill_orders_findings_before_fix_sequence_and_uses_professional_label(self) -> None:
+        skill = SKILL_FILE.read_text(encoding="utf-8")
+
+        findings = skill.index("## 3. Befunde (nach Handlungsbedarf sortiert)")
+        fix_sequence = skill.index("## 4. Empfohlene Reihenfolge der Korrekturen")
+        self.assertLess(findings, fix_sequence)
+        self.assertIn("**Technischer Kontext:** (optional)", skill)
+        self.assertNotIn("Lernhinweis", skill)
+
     def test_default_and_valid_custom_filenames(self) -> None:
         self.assertEqual(
             artifact_filenames("RV 123", None, None),
@@ -139,6 +149,52 @@ class ArtifactFilenameTests(unittest.TestCase):
 
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse(root.exists())
+
+    def test_markdown_file_input_is_byte_exact_and_hash_guarded(self) -> None:
+        markdown_bytes = (
+            "# File-backed review\r\n\r\nGrüße → byte exact\r\n".encode("utf-8")
+        )
+        digest = hashlib.sha256(markdown_bytes).hexdigest()
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "source.md"
+            source.write_bytes(markdown_bytes)
+            root = base / "artifacts"
+            workspace = base / "workspace"
+            workspace.mkdir()
+            command = [
+                sys.executable,
+                "-B",
+                str(CREATE_SCRIPT),
+                "--name",
+                "file-backed",
+                "--root",
+                str(root),
+                "--workspace",
+                str(workspace),
+                "--markdown-file",
+                str(source),
+                "--expected-sha256",
+                digest,
+            ]
+
+            result = subprocess.run(command, text=True, capture_output=True, check=True)
+            manifest = json.loads(result.stdout)
+
+            self.assertEqual(Path(manifest["markdown"]).read_bytes(), markdown_bytes)
+            self.assertEqual(manifest["verification"]["source_mode"], "file")
+            self.assertEqual(manifest["verification"]["markdown_bytes"], len(markdown_bytes))
+            self.assertEqual(manifest["verification"]["markdown_sha256"], digest)
+            self.assertTrue(manifest["verification"]["markdown_exact"])
+
+            mismatch = subprocess.run(
+                [*command[:-1], "0" * 64],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertNotEqual(mismatch.returncode, 0)
+            self.assertIn("SHA-256 mismatch", mismatch.stderr)
 
 
 class RetentionTests(unittest.TestCase):

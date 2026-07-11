@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -16,12 +18,15 @@ from prepare_review_output import (
     prepare_output_root,
     replace_private_text,
     slugify,
+    write_private_bytes,
     write_private_text,
 )
 from render_review_html import build_html
+from validate_review_artifacts import validate_artifacts
 
 
 RESERVED_FILENAMES = {".codex-review-artifact", "manifest.json"}
+SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
 
 
 def safe_filename(value: str, suffix: str) -> str:
@@ -60,8 +65,43 @@ def artifact_filenames(name: str, markdown_filename: str | None, html_filename: 
     return markdown, html_name
 
 
+def read_markdown_input(
+    markdown_file: Path | None,
+    expected_sha256: str | None,
+) -> tuple[bytes, str]:
+    if markdown_file is not None:
+        source = markdown_file.expanduser()
+        if not source.is_file():
+            raise SystemExit(f"Markdown source file does not exist: {source}")
+        markdown_bytes = source.read_bytes()
+        source_mode = "file"
+    else:
+        stream = getattr(sys.stdin, "buffer", sys.stdin)
+        received = stream.read()
+        markdown_bytes = received.encode("utf-8") if isinstance(received, str) else received
+        source_mode = "stdin"
+
+    if not markdown_bytes.strip():
+        raise SystemExit("No Markdown content received")
+    try:
+        markdown_bytes.decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise SystemExit(f"Markdown input must be valid UTF-8: {error}") from error
+
+    digest = hashlib.sha256(markdown_bytes).hexdigest()
+    if expected_sha256 is not None:
+        if not SHA256_RE.fullmatch(expected_sha256):
+            raise SystemExit("--expected-sha256 must contain exactly 64 hexadecimal characters")
+        if digest != expected_sha256.casefold():
+            raise SystemExit(
+                "Markdown SHA-256 mismatch: "
+                f"expected {expected_sha256.casefold()}, received {digest}"
+            )
+    return markdown_bytes, source_mode
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Create Markdown and HTML code-review artifacts from Markdown stdin.")
+    parser = argparse.ArgumentParser(description="Create verified Markdown and HTML code-review artifacts.")
     parser.add_argument("--name", required=True, help="Human-readable review/ticket name")
     parser.add_argument("--root", type=Path, default=default_output_root())
     parser.add_argument("--workspace", type=Path, default=Path.cwd())
@@ -72,6 +112,15 @@ def main() -> None:
     )
     parser.add_argument("--markdown-filename", help="Markdown filename; defaults to <name>-review.md")
     parser.add_argument("--html-filename", help="HTML filename; defaults to <name>-review.html")
+    parser.add_argument(
+        "--markdown-file",
+        type=Path,
+        help="Read byte-exact UTF-8 Markdown from this file instead of stdin",
+    )
+    parser.add_argument(
+        "--expected-sha256",
+        help="Reject input whose SHA-256 does not match this hexadecimal digest",
+    )
     parser.add_argument("--retention-days", type=int, default=14)
     parser.add_argument(
         "--max-dirs",
@@ -86,9 +135,10 @@ def main() -> None:
         args.markdown_filename,
         args.html_filename,
     )
-    markdown = sys.stdin.read()
-    if not markdown.strip():
-        raise SystemExit("No Markdown content received on stdin")
+    markdown_bytes, source_mode = read_markdown_input(
+        args.markdown_file,
+        args.expected_sha256,
+    )
 
     root, workspace = prepare_output_root(
         args.root,
@@ -110,8 +160,14 @@ def main() -> None:
         }
 
         try:
-            write_private_text(markdown_path, markdown)
+            write_private_bytes(markdown_path, markdown_bytes)
             build_html(markdown_path, html_path, exclusive=True)
+            manifest["verification"] = validate_artifacts(
+                markdown_path,
+                html_path,
+                expected_markdown_bytes=markdown_bytes,
+                source_mode=source_mode,
+            )
             write_private_text(
                 output_dir / "manifest.json",
                 json.dumps(manifest, indent=2) + "\n",

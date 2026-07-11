@@ -19,8 +19,8 @@ Use `scripts/create_review_artifacts.py` for new and existing Markdown. It write
 3. Review correctness first: regressions, edge cases, security, data integrity, accessibility, API contracts, migrations, and missing tests.
 4. Run relevant repo-native validation. Record exact results; state clearly when a check is skipped or blocked.
 5. Compose the report using the structure below.
-6. Feed the Markdown to `create_review_artifacts.py` on stdin.
-7. Validate the Markdown and HTML, including code-block fidelity, restrictive CSP, balanced structure, and absence of scripts or external dependencies.
+6. Pass an existing verified Markdown source with `--markdown-file`. Otherwise use non-interactive stdin without a TTY; add `--expected-sha256` when a source digest is available.
+7. Require the writer's successful `verification` result. It validates byte fidelity, semantic markers, code blocks, CSP, balanced HTML, and the absence of scripts or external dependencies before completing the artifact.
 
 ## Markdown Structure
 
@@ -68,14 +68,7 @@ Briefly describe what changed and why it matters.
 
 ---
 
-## 3. Was du zuerst tun solltest
-
-1. List required pre-merge changes first.
-2. Then list recommended follow-ups and optional improvements.
-
----
-
-## 4. Befunde (nach Handlungsbedarf sortiert)
+## 3. Befunde (nach Handlungsbedarf sortiert)
 
 ### Befund 1: <specific finding title>
 
@@ -113,9 +106,16 @@ Give a practical change and explain the reasoning without implementing an entire
 1. Describe the regression test or manual scenario.
 2. Name the validation command when known.
 
-**Lernhinweis:** (optional)
+**Technischer Kontext:** (optional)
 
 Briefly explain the reusable engineering principle behind the finding.
+
+---
+
+## 4. Empfohlene Reihenfolge der Korrekturen
+
+1. List required pre-merge changes first.
+2. Then list recommended follow-ups and optional improvements.
 
 ---
 
@@ -159,18 +159,27 @@ The renderer converts legacy semicolon-separated `Teststand` metadata for compat
 ## Artifact Creation
 
 Resolve `skill_dir` as the directory containing this `SKILL.md`; do not run scripts relative to the
-user workspace or assume the plugin is installed in a personal skills directory. Create artifacts
-with:
+user workspace or assume the plugin is installed in a personal skills directory. Prefer a verified
+Markdown source file so its bytes never pass through an interactive terminal:
 
 ```bash
 python3 <skill_dir>/scripts/create_review_artifacts.py \
   --name '<ticket-or-branch>' \
-  --workspace "$PWD"
+  --workspace "$PWD" \
+  --markdown-file '<absolute-path-to-review.md>' \
+  --expected-sha256 '<sha256-when-known>'
 ```
 
-Feed Markdown through the execution tool's stdin/session mechanism. Avoid heredocs, redirection, pipes, or `apply_patch` for temporary artifacts because they can trigger unnecessary approval prompts. For existing Markdown, read it and feed its content to the same script.
+For newly composed Markdown that does not exist as a file, use the execution tool's non-interactive stdin mechanism without allocating a TTY. Never send terminal control characters or retry content in manual chunks. Avoid heredocs, shell redirection, pipes, or `apply_patch` solely to stage temporary artifacts because they can trigger unnecessary approval prompts. If stdin integrity has an independently computed digest, pass it with `--expected-sha256`.
 
-The dependency-free renderer supports German `### Befund …` and English `### Finding …` cards, standard report Markdown, safe links, and syntax-highlighted fenced code blocks for common languages.
+Parse the returned manifest and require `verification.markdown_exact` and `verification.html_valid` to be `true`, with zero scripts and external dependencies. Trust its semantic counts; do not add raw HTML substring checks or depend on CSS class order. To recheck an existing artifact later, run:
+
+```bash
+python3 <skill_dir>/scripts/validate_review_artifacts.py \
+  --manifest '<artifact-directory>/manifest.json'
+```
+
+The dependency-free renderer supports German `### Befund …` and English `### Finding …` cards, standard report Markdown, safe links, and syntax-highlighted fenced code blocks for common languages. The validator treats HTML classes as unordered semantic tokens.
 
 After changing scripts, run `python3 -m unittest discover -s scripts -p 'test_*.py'`.
 

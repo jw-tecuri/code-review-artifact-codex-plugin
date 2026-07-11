@@ -186,8 +186,14 @@ h1 {
 .meta-value {
   min-width: 0;
   color: var(--text-strong);
-  font-size: 0.88rem;
-  font-weight: 650;
+  font-size: 0.86rem;
+  font-weight: 500;
+}
+
+.meta-value code {
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 .content {
@@ -519,9 +525,9 @@ h2 { color: var(--text-strong); font-size: clamp(1.25rem, 2vw, 1.55rem); }
   text-transform: uppercase;
 }
 .action-badge { --action-color: var(--brand); color: var(--action-color); background: var(--brand-soft); border-color: color-mix(in srgb, var(--action-color) 30%, transparent); }
-.action-before-merge { --action-color: var(--critical); background: var(--critical-soft); }
-.action-recommended { --action-color: var(--warning-card); background: var(--warning-card-soft); }
-.action-optional { --action-color: var(--suggestion); background: var(--suggestion-soft); }
+.action-badge.action-before-merge { --action-color: var(--critical); background: var(--critical-soft); }
+.action-badge.action-recommended { --action-color: var(--warning-card); background: var(--warning-card-soft); }
+.action-badge.action-optional { --action-color: var(--suggestion); background: var(--suggestion-soft); }
 .finding-id { color: var(--text-muted); font: 0.68rem "SFMono-Regular", Consolas, monospace; }
 .finding h3.finding-title {
   margin: 6px 0 0;
@@ -561,6 +567,7 @@ h2 { color: var(--text-strong); font-size: clamp(1.25rem, 2vw, 1.55rem); }
 .validation-table { min-width: 720px; }
 .validation-table th { color: var(--text-muted); background: var(--surface); }
 .validation-table td:first-child { width: 31%; color: var(--text-strong); font-family: "SFMono-Regular", Consolas, monospace; }
+.validation-table td:first-child code { font: inherit; }
 .validation-table td:nth-child(2) { width: 17%; }
 .validation-badge {
   display: inline-block;
