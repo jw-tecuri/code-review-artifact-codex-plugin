@@ -112,7 +112,7 @@ Briefly explain the reusable engineering principle behind the finding.
 
 ---
 
-## 4. Empfohlene Reihenfolge der Korrekturen
+## 4. Empfohlene Maßnahmen
 
 1. List required pre-merge changes first.
 2. Then list recommended follow-ups and optional improvements.

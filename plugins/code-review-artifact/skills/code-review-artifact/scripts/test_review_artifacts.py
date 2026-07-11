@@ -91,8 +91,9 @@ class ArtifactFilenameTests(unittest.TestCase):
         skill = SKILL_FILE.read_text(encoding="utf-8")
 
         findings = skill.index("## 3. Befunde (nach Handlungsbedarf sortiert)")
-        fix_sequence = skill.index("## 4. Empfohlene Reihenfolge der Korrekturen")
-        self.assertLess(findings, fix_sequence)
+        recommended_actions = skill.index("## 4. Empfohlene Maßnahmen")
+        self.assertLess(findings, recommended_actions)
+        self.assertNotIn("Empfohlene Reihenfolge der Korrekturen", skill)
         self.assertIn("**Technischer Kontext:** (optional)", skill)
         self.assertNotIn("Lernhinweis", skill)
 
