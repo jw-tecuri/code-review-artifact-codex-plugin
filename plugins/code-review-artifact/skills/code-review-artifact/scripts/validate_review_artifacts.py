@@ -10,6 +10,7 @@ import re
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 
 VOID_TAGS = {
@@ -35,6 +36,52 @@ REQUIRED_CSP_DIRECTIVES = {
     "base-uri 'none'",
     "form-action 'none'",
 }
+URL_ATTRIBUTES = {
+    "action",
+    "archive",
+    "attributionsrc",
+    "background",
+    "classid",
+    "codebase",
+    "data",
+    "formaction",
+    "href",
+    "imagesrcset",
+    "longdesc",
+    "manifest",
+    "ping",
+    "poster",
+    "src",
+    "srcset",
+    "usemap",
+    "xlink:href",
+}
+SRCSET_ATTRIBUTES = {"imagesrcset", "srcset"}
+CSS_VALUE_ATTRIBUTES = {
+    "clip-path",
+    "cursor",
+    "fill",
+    "filter",
+    "marker",
+    "marker-end",
+    "marker-mid",
+    "marker-start",
+    "mask",
+    "shape-inside",
+    "shape-outside",
+    "shape-subtract",
+    "stroke",
+    "style",
+}
+BLOCKED_EMBEDDED_ELEMENTS = {
+    "applet",
+    "embed",
+    "fencedframe",
+    "frame",
+    "iframe",
+    "object",
+    "portal",
+}
 
 
 class ArtifactValidationError(ValueError):
@@ -43,6 +90,25 @@ class ArtifactValidationError(ValueError):
 
 def sha256_bytes(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
+
+
+def read_artifact_bytes(path: Path, label: str) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError as error:
+        raise ArtifactValidationError(
+            f"Cannot read {label} artifact {path}: {error}"
+        ) from error
+
+
+def is_safe_navigation_link(value: str) -> bool:
+    if not value or value.startswith("//") or any(ord(char) < 32 for char in value):
+        return False
+    try:
+        scheme = urlsplit(value).scheme.casefold()
+    except ValueError:
+        return False
+    return not scheme or scheme in {"file", "http", "https", "mailto"}
 
 
 def extract_markdown_code_blocks(markdown: str) -> list[str]:
@@ -133,6 +199,9 @@ class ReviewHTMLInspector(HTMLParser):
         self.csp_policies: list[str] = []
         self.scripts = 0
         self.external_dependencies = 0
+        self.blocked_elements: set[str] = set()
+        self.has_meta_refresh = False
+        self.active_attributes: list[tuple[str, str]] = []
         self.findings = 0
         self.action_before_merge = 0
         self.action_recommended = 0
@@ -158,9 +227,14 @@ class ReviewHTMLInspector(HTMLParser):
         attrs: list[tuple[str, str | None]],
     ) -> None:
         tag = tag.casefold()
-        attributes = {name.casefold(): value or "" for name, value in attrs}
+        attribute_items = [(name.casefold(), value or "") for name, value in attrs]
+        attributes: dict[str, str] = {}
+        for name, value in attribute_items:
+            attributes.setdefault(name, value)
         classes = set(attributes.get("class", "").split())
         self.classes.update(classes)
+        if tag in BLOCKED_EMBEDDED_ELEMENTS:
+            self.blocked_elements.add(tag)
         if tag not in VOID_TAGS:
             self.stack.append(tag)
 
@@ -168,13 +242,30 @@ class ReviewHTMLInspector(HTMLParser):
             self.html_language = attributes.get("lang", "")
         if tag == "meta" and attributes.get("http-equiv", "").casefold() == "content-security-policy":
             self.csp_policies.append(attributes.get("content", ""))
+        if tag == "meta" and attributes.get("http-equiv", "").strip().casefold() == "refresh":
+            self.has_meta_refresh = True
         if tag == "script":
             self.scripts += 1
         if tag == "link":
             self.external_dependencies += 1
-        for attribute in ("src", "poster", "srcset", "action"):
-            value = attributes.get(attribute, "").strip()
-            if value and not value.startswith(("#", "data:")):
+        for attribute, raw_value in attribute_items:
+            value = raw_value.strip()
+            if attribute.startswith("on") and value:
+                self.active_attributes.append((tag, attribute))
+            if attribute == "srcdoc" and value:
+                self.active_attributes.append((tag, attribute))
+            if attribute in CSS_VALUE_ATTRIBUTES:
+                self._style_text.append(value)
+            if attribute not in URL_ATTRIBUTES or not value:
+                continue
+            if tag == "a" and attribute == "href":
+                if not is_safe_navigation_link(value):
+                    self.active_attributes.append((tag, attribute))
+                continue
+            if attribute in SRCSET_ATTRIBUTES:
+                self.external_dependencies += 1
+                continue
+            if not value.casefold().startswith(("#", "data:")):
                 self.external_dependencies += 1
 
         if tag == "details" and "finding" in classes:
@@ -255,8 +346,8 @@ def validate_artifacts(
     expected_markdown_bytes: bytes | None = None,
     source_mode: str = "manifest",
 ) -> dict[str, Any]:
-    markdown_bytes = markdown_path.read_bytes()
-    html_bytes = html_path.read_bytes()
+    markdown_bytes = read_artifact_bytes(markdown_path, "Markdown")
+    html_bytes = read_artifact_bytes(html_path, "HTML")
     try:
         markdown = markdown_bytes.decode("utf-8")
         html = html_bytes.decode("utf-8")
@@ -290,6 +381,21 @@ def validate_artifacts(
         errors.append("HTML is missing required dashboard structure")
     if inspector.scripts:
         errors.append(f"HTML contains {inspector.scripts} script element(s)")
+    if inspector.blocked_elements:
+        errors.append(
+            "HTML contains blocked embedded element(s): "
+            + ", ".join(sorted(inspector.blocked_elements))
+        )
+    if inspector.has_meta_refresh:
+        errors.append("HTML contains meta refresh")
+    if inspector.active_attributes:
+        errors.append(
+            "HTML contains active attribute(s): "
+            + ", ".join(
+                f"{tag}[{attribute}]"
+                for tag, attribute in inspector.active_attributes
+            )
+        )
     if inspector.external_dependencies:
         errors.append(
             f"HTML contains {inspector.external_dependencies} external dependency reference(s)"
@@ -371,7 +477,7 @@ def validate_manifest(manifest_path: Path) -> dict[str, Any]:
     verification = validate_artifacts(
         markdown_path,
         html_path,
-        expected_markdown_bytes=markdown_path.read_bytes(),
+        expected_markdown_bytes=read_artifact_bytes(markdown_path, "Markdown"),
         source_mode=str(recorded.get("source_mode", "manifest")),
     )
     if verification != recorded:

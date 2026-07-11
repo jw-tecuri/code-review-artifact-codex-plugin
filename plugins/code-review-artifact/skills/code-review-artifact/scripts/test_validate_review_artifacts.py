@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -42,6 +44,7 @@ def ready() -> bool:
     return True
 ```
 """
+VALIDATE_SCRIPT = Path(__file__).resolve().parent / "validate_review_artifacts.py"
 
 
 class ReviewArtifactValidatorTests(unittest.TestCase):
@@ -97,6 +100,13 @@ class ReviewArtifactValidatorTests(unittest.TestCase):
         mutations = {
             "script": ("</body>", "<script>alert(1)</script></body>"),
             "external dependency": ("</head>", '<link href="remote.css"></head>'),
+            "remote resource attribute": ("</body>", '<img src="https://example.com/pixel.png"></body>'),
+            "blocked object": ("</body>", '<object data="https://example.com/payload"></object></body>'),
+            "iframe srcdoc": ("</body>", '<iframe srcdoc="&lt;p&gt;embedded&lt;/p&gt;"></iframe></body>'),
+            "meta refresh": ("</head>", '<meta http-equiv="refresh" content="0;url=https://example.com"></head>'),
+            "event handler": ("<body>", '<body onload="alert(1)">'),
+            "unsafe navigation link": ("</body>", '<a href="javascript:alert(1)">bad</a></body>'),
+            "CSS URL attribute": ("</body>", '<div style="background:url(https://example.com/pixel.png)"></div></body>'),
             "code drift": ("True</span>", "False</span>"),
         }
         for label, (old, new) in mutations.items():
@@ -145,6 +155,41 @@ class ReviewArtifactValidatorTests(unittest.TestCase):
                 "does not match current artifacts",
             ):
                 validate_manifest(manifest_path)
+
+    def test_cli_reports_missing_artifact_without_traceback(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            markdown_path, html_path, markdown_bytes = self.create_artifacts(root)
+            verification = validate_artifacts(
+                markdown_path,
+                html_path,
+                expected_markdown_bytes=markdown_bytes,
+                source_mode="file",
+            )
+            manifest_path = root / "manifest.json"
+            manifest_path.write_text(
+                json.dumps(
+                    {
+                        "output_dir": str(root.resolve()),
+                        "markdown": str(markdown_path),
+                        "html": str(html_path),
+                        "verification": verification,
+                    }
+                ),
+                encoding="utf-8",
+            )
+            html_path.unlink()
+
+            result = subprocess.run(
+                [sys.executable, "-B", str(VALIDATE_SCRIPT), "--manifest", str(manifest_path)],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Cannot read HTML artifact", result.stderr)
+            self.assertNotIn("Traceback", result.stderr)
 
 
 if __name__ == "__main__":
