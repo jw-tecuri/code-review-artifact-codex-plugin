@@ -188,6 +188,11 @@ class ThemeCssTests(unittest.TestCase):
         self.assertIn("font: inherit", nested_css_block(".validation-table td:first-child code"))
         self.assertIn("table-layout: fixed", nested_css_block("\n.validation-table {"))
         self.assertIn("width: 9rem", nested_css_block(".validation-table col:last-child"))
+        wrapping = nested_css_block(
+            ".validation-table td:first-child,\n.validation-table td:nth-child(2)"
+        )
+        self.assertIn("overflow-wrap: anywhere", wrapping)
+        self.assertIn("word-break: break-word", wrapping)
         self.assertIn(".finding.action-before-merge", CSS)
         self.assertIn("--finding-color: var(--critical)", nested_css_block(".finding.action-before-merge"))
         self.assertIn(".action-badge.action-before-merge", CSS)

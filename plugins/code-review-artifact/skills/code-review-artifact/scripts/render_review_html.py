@@ -569,6 +569,11 @@ h2 { color: var(--text-strong); font-size: clamp(1.25rem, 2vw, 1.55rem); }
 .validation-table th { color: var(--text-muted); background: var(--surface); }
 .validation-table td:first-child { color: var(--text-strong); font-family: "SFMono-Regular", Consolas, monospace; }
 .validation-table td:first-child code { font: inherit; }
+.validation-table td:first-child,
+.validation-table td:nth-child(2) {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .validation-table th:last-child,
 .validation-table td:last-child { white-space: nowrap; }
 .validation-badge {
