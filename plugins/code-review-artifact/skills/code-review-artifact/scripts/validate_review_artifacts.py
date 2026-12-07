@@ -12,7 +12,9 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from render_review_html import INLINE_IMAGE_TARGET, is_finding_section, is_finding_title
+from render_review_html import (
+    INLINE_IMAGE_TARGET, is_finding_section, is_finding_title, parse_header, review_validation,
+)
 
 
 VOID_TAGS = {
@@ -131,19 +133,12 @@ def extract_markdown_code_blocks(markdown: str) -> list[str]:
     return blocks
 
 
-def normalize_section_title(title: str) -> str:
-    normalized = title.casefold().strip()
-    return re.sub(r"^\d+[.)]?\s*", "", normalized)
-
-
 def markdown_semantics(markdown: str) -> tuple[int, int, list[str]]:
+    validation, report_lines = review_validation(parse_header(markdown), "en")
     findings = 0
-    validation_table_lines: list[str] = []
-    legacy_validation_items = 0
     in_fence = False
-    in_validation = False
     in_findings = False
-    for line in markdown.splitlines():
+    for line in report_lines:
         stripped = line.strip()
         if stripped.startswith("```"):
             in_fence = not in_fence
@@ -151,45 +146,12 @@ def markdown_semantics(markdown: str) -> tuple[int, int, list[str]]:
         if in_fence:
             continue
         if stripped.startswith("## "):
-            title = normalize_section_title(stripped[3:])
             in_findings = is_finding_section(stripped[3:])
-            in_validation = title in {
-                "validation",
-                "validation status",
-                "validierung",
-                "validierungsstatus",
-                "test status",
-                "teststand",
-            }
-            continue
         if stripped.startswith("### ") and is_finding_title(
-            stripped[4:].strip(), in_findings=in_findings and not in_validation
+            stripped[4:].strip(), in_findings=in_findings
         ):
             findings += 1
-        legacy_match = re.match(
-            r"^\*\*(?:teststand|tests):\*\*\s*(.+)$",
-            stripped,
-            re.IGNORECASE,
-        )
-        if legacy_match:
-            legacy_validation_items = len(
-                [item for item in re.split(r";\s*", legacy_match.group(1)) if item.strip()]
-            )
-        if in_validation and stripped.startswith("|"):
-            validation_table_lines.append(stripped)
-
-    table_rows = [
-        line
-        for line in validation_table_lines
-        if not all(
-            re.fullmatch(r":?-{3,}:?", cell.strip())
-            for cell in line.strip("|").split("|")
-        )
-    ]
-    validation_rows = max(0, len(table_rows) - 1)
-    if not validation_table_lines:
-        validation_rows = legacy_validation_items
-    return findings, validation_rows, extract_markdown_code_blocks(markdown)
+    return findings, len(validation), extract_markdown_code_blocks(markdown)
 
 
 class ReviewHTMLInspector(HTMLParser):

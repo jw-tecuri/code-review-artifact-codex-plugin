@@ -1,7 +1,7 @@
 {
   "name": "code-review-artifact",
-  "version": "0.1.1",
-  "description": "Create junior-friendly Markdown and standalone HTML code-review reports with prioritized findings, validation results, and syntax-highlighted snippets.",
+  "version": "0.2.0",
+  "description": "Review code changes in chat or export findings as Markdown and standalone HTML.",
   "author": {
     "name": "jw-tecuri",
     "url": "https://github.com/jw-tecuri"
@@ -19,8 +19,8 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Code Review Artifact",
-    "shortDescription": "Junior-friendly Markdown and HTML code reviews.",
-    "longDescription": "Code Review Artifact creates private Markdown and self-contained script-free HTML reports for branch, pull-request, patch, or local-diff reviews. It prioritizes actionable mentoring feedback, validation outcomes, clickable file references, and syntax-highlighted code snippets.",
+    "shortDescription": "Code reviews in chat, with optional Markdown and HTML export.",
+    "longDescription": "Review a branch, pull request, patch, or local diff in chat, or create private Markdown and self-contained, script-free HTML reports. It prioritizes actionable mentoring feedback, validation outcomes, clickable file references, and syntax-highlighted code snippets.",
     "developerName": "jw-tecuri",
     "category": "Productivity",
     "capabilities": [
@@ -30,7 +30,7 @@
     ],
     "defaultPrompt": [
       "Use $code-review-artifact to review this branch and create junior-friendly Markdown and HTML artifacts.",
-      "Use $code-review-artifact to review this pull request and prioritize actionable feedback."
+      "Use $project-review to review this pull request and report actionable findings in chat."
     ],
     "brandColor": "#0D6978"
   }

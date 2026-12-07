@@ -1,0 +1,4 @@
+interface:
+  display_name: "Project Review"
+  short_description: "Review code changes and report findings in chat"
+  default_prompt: "Use $project-review to review this branch against its base and report actionable findings in chat."

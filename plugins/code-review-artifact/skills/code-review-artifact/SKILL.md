@@ -16,15 +16,9 @@ Use `scripts/create_review_artifacts.py` for new and existing Markdown. It write
 
 If the user already has a review, including `rv-review` output, render the existing Markdown unchanged with `--markdown-file`. Do not re-review or reformat it.
 
-If no review exists:
+If no review exists, use the [shared review guide](../project-review/references/review.md) and compose the report using the structure below.
 
-1. Establish review scope: branch, PR, patch, changed files, base branch, or user-provided files.
-2. Inspect the diff, surrounding code, project conventions, and existing tests before judging. Prefer `rg`, `git diff`, and `git show`.
-3. Review correctness first: regressions, edge cases, security, data integrity, accessibility, API contracts, migrations, and missing tests.
-4. Run relevant repo-native validation. Record exact results; state clearly when a check is skipped or blocked.
-5. Compose the report using the structure below.
-6. Pass an existing verified Markdown source with `--markdown-file`. Otherwise use non-interactive stdin without a TTY; add `--expected-sha256` when a source digest is available.
-7. Require the writer's successful `verification` result. It validates byte fidelity, semantic markers, code blocks, CSP, balanced HTML, and the absence of scripts or external dependencies before completing the artifact.
+Pass a verified Markdown file with `--markdown-file` or use non-interactive stdin without a TTY. Require the writer's successful `verification` result for either workflow.
 
 ## Markdown Structure
 
@@ -147,21 +141,11 @@ For validation results:
 
 The renderer converts legacy semicolon-separated `Teststand` metadata for compatibility. It initially collapses `Betroffene Dateien` / `Affected files`. Include `Urteil`, `Dateien geprüft`, `Handlungsbedarf`, and `Datei` in new reports. Treat category, technical severity, ID, and confidence as optional tracking metadata.
 
-## Review Guidelines
+## Report Guidelines
 
-- Write for a junior developer: be direct, respectful, and blame-free. Critique the code, not the author; briefly explain unfamiliar terms and assumptions. Assume capability without assuming prior knowledge of the pattern.
-- Keep each finding independently actionable and concise. Prefer short paragraphs, concrete failure scenarios, and explicit next steps over audit-style prose.
-- Require `Was gut gelöst ist` when there is a genuine strength. Cite the code or design choice and explain what to repeat; never add generic praise.
-- Ground every finding in code. Include paths, symbols, line numbers when available, and expected versus actual behavior.
-- For each actionable code finding, normally include one short fenced snippet (about 3–12 lines) that demonstrates the problem. Add a second `Suggested change` snippet only when it teaches the intended pattern more clearly. Use correct language tags so the HTML renderer colorizes both.
-- Keep snippets focused: include only the lines needed to prove the point, preserve their text exactly, and never invent code or dump whole files.
-- Sort by `Handlungsbedarf`: `Vor Merge`, then `Empfohlen`, then `Optional`. Do not pad the report with cosmetic issues.
-- Include `So prüfst du es` for every actionable finding. Prefer a regression test plus the exact validation command when available.
-- Keep the report language consistent. Translate labels and explanations together; do not mix German headings with English metadata.
-- State whether validation warnings or failures were introduced by the reviewed change, pre-existing, or of unknown origin when that can be determined.
-- Present uncertain domain behavior as an assumption or question, not as a defect.
-- Do not claim tests are green unless you ran them or the user supplied trustworthy output.
-- Do not invent domain rules. Mark assumptions explicitly.
+- Write for a junior developer. Briefly explain unfamiliar terms and assumptions, and call out genuine, evidence-based strengths.
+- Normally include one short, exact fenced snippet per actionable code finding (about 3–12 lines). Use a language tag and include a suggested-change snippet only when it clarifies the pattern.
+- Use `So prüfst du es` for actionable findings; name the validation command when known. Translate labels and explanations together.
 
 ## Artifact Creation
 

@@ -911,6 +911,10 @@ Extract the repeated mapping.
 {"count": 42}
 ```
 
+```markdown
+**Ort:** Example text, not finding metadata
+```
+
 ```jsonc
 // comment
 {"count": 42}
@@ -952,7 +956,7 @@ A finding by severity heading.
             self.assertTrue(manifest["verification"]["html_valid"])
             self.assertEqual(manifest["verification"]["findings"], 4)
             self.assertEqual(manifest["verification"]["severity_critical_or_high"], 2)
-            self.assertEqual(manifest["verification"]["code_blocks"], 3)
+            self.assertEqual(manifest["verification"]["code_blocks"], 4)
             self.assertEqual(manifest["verification"]["scripts"], 0)
             self.assertEqual(manifest["verification"]["external_dependencies"], 0)
             self.assertEqual(Path(manifest["markdown"]).read_bytes(), source.read_bytes())
@@ -961,11 +965,37 @@ A finding by severity heading.
             self.assertIn('class="finding severity-suggestion"', html_text)
             self.assertIn('href="/tmp/src/app.py:42"', html_text)
             self.assertIn('href="https://bitbucket.org/example/demo/src/abc/src/app.py#lines-42"', html_text)
+            self.assertIn("**Ort:** Example text, not finding metadata", html_text)
             self.assertIn("<strong>Problem:</strong> Die Prüfung fehlt.", html_text)
             self.assertIn('<img class="review-image" alt="Screenshot" src="data:image/png;base64,', html_text)
             self.assertNotIn('src="https://example.com/image.png"', html_text)
             self.assertEqual(html_text.count('<span class="tok-number">42</span>'), 2)
             self.assertIn('<span class="tok-comment">// comment</span>', html_text)
+
+    def test_exports_titleless_chat_review_with_bulleted_validation(self) -> None:
+        markdown = """## Findings
+
+### Input is ignored
+
+Edit the value before saving.
+
+## Validation
+
+- Unit tests: passed
+- Integration tests: not run
+"""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            result = subprocess.run(
+                [sys.executable, "-B", str(CREATE_SCRIPT), "--name", "chat",
+                 "--root", str(root / "artifacts"), "--workspace", str(root / "workspace")],
+                input=markdown, text=True, capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            manifest = json.loads(result.stdout)
+            self.assertEqual(manifest["verification"]["findings"], 1)
+            self.assertEqual(manifest["verification"]["validation_rows"], 2)
+            self.assertEqual(Path(manifest["markdown"]).read_text(), markdown)
 
     def test_dashboard_derives_file_count_when_metadata_is_absent(self) -> None:
         markdown = """# Code Review - Derived scope

@@ -751,20 +751,21 @@ def plain_inline_value(value: str) -> str:
     return value
 
 
-def structured_fields(lines: list[str]) -> dict[str, str]:
-    fields: dict[str, str] = {}
-    for line in lines:
-        match = STRUCTURED_FIELD_RE.match(line.strip())
-        if match:
-            fields[match.group(1).strip().casefold()] = plain_inline_value(match.group(2))
-    return fields
+def finding_fields(lines: list[str]):
+    in_fence = False
+    for index, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("```"):
+            in_fence = not in_fence
+        elif not in_fence and (match := STRUCTURED_FIELD_RE.match(stripped)):
+            yield index, match[1].strip().casefold(), match[2]
 
 
 def severity_key(value: str) -> str:
     normalized = normalize_anchor_text(value).casefold().replace("_", "-").strip()
     if re.search(r"\b(?:blocker|blocking|critical|kritisch)\b", normalized):
         return "critical"
-    if re.search(r"\b(?:mittel-hoch|medium-high)\b", normalized):
+    if re.search(r"\b(?:mittel[- ]hoch|medium[- ]high)\b", normalized):
         return "medium-high"
     if re.search(r"\b(?:hoch|high)\b", normalized):
         return "high"
@@ -800,15 +801,16 @@ def finding_info(title: str, lines: list[str]) -> FindingInfo:
     if heading:
         # rv-review can wrap the Bitbucket link onto the next line.
         lines = list(lines)
-        for i in range(len(lines) - 1):
+        for i, key, value in finding_fields(lines):
             if (
-                lines[i].strip().startswith("**Ort:**")
-                and lines[i].rstrip().endswith("·")
+                key == "ort"
+                and value.rstrip().endswith("·")
+                and i + 1 < len(lines)
                 and lines[i + 1].lstrip().startswith("[")
             ):
                 lines[i:i + 2] = [lines[i].rstrip() + " " + lines[i + 1].lstrip()]
                 break
-    fields = structured_fields(lines)
+    fields = {key: plain_inline_value(value) for _, key, value in finding_fields(lines)}
     severity = fields.get("schweregrad") or fields.get("severity") or (heading[1] if heading else "")
     return FindingInfo(
         title=title,
@@ -1672,16 +1674,16 @@ def highlight_code(code: str, lang: str) -> str:
 
 def parse_header(markdown: str) -> Header:
     lines = markdown.splitlines()
-    raw_title = lines[0].lstrip("# ").strip() if lines and lines[0].startswith("# ") else "Code Review"
+    has_title = bool(lines and lines[0].startswith("# "))
+    raw_title = lines[0][2:].strip() if has_title else "Code Review"
     title = raw_title
     subtitle = ""
     title_parts = re.split(r"\s+(?:-|\u2013|\u2014)\s+", title, maxsplit=1)
     if len(title_parts) == 2:
         title, subtitle = title_parts
     metadata: list[tuple[str, str]] = []
-    body_start = 1
+    body_start = index = int(has_title)
     meta_re = re.compile(r"^\*\*(.+?):\*\*\s*(.+)$")
-    index = 1
     while index < len(lines):
         stripped = lines[index].strip()
         if stripped == "---":
@@ -1860,17 +1862,11 @@ def render_blocks(
                     "datei", "file", "ort", "confidence", "konfidenz", "sicherheit",
                     "handlungsbedarf", "action required", "action", "priorität", "priority",
                 }
-                body_lines = []
-                for nested_line in info.lines:
-                    field_match = STRUCTURED_FIELD_RE.match(nested_line.strip())
-                    if field_match and field_match.group(1).strip().casefold() in known_fields:
-                        continue
-                    body_lines.append(nested_line)
+                fields = {i: key for i, key, _ in finding_fields(info.lines)}
+                body_lines = [line for i, line in enumerate(info.lines) if fields.get(i) not in known_fields]
                 german_finding = title.casefold().startswith("befund ") or any(
-                    STRUCTURED_FIELD_RE.match(line.strip())
-                    and STRUCTURED_FIELD_RE.match(line.strip()).group(1).strip().casefold()
-                    in {"kategorie", "schweregrad", "datei", "ort", "sicherheit", "handlungsbedarf"}
-                    for line in nested
+                    key in {"kategorie", "schweregrad", "datei", "ort", "sicherheit", "handlungsbedarf"}
+                    for key in fields.values()
                 )
                 tags = []
                 if info.action_required:
@@ -1918,16 +1914,22 @@ def render_blocks(
     return "".join(blocks)
 
 
+def review_validation(header: Header, language: str) -> tuple[list[ValidationEntry], list[str]]:
+    _, validation_lines, report_lines = extract_validation_section(header.body_lines)
+    entries = validation_entries_from_section(validation_lines, language)
+    if not entries:
+        metadata = metadata_map(header)
+        legacy_status = metadata.get("teststand") or metadata.get("tests")
+        if legacy_status:
+            entries = validation_entries_from_text(legacy_status, language)
+    return entries, report_lines
+
+
 def build_html(markdown_path: Path, output_path: Path, *, exclusive: bool = False) -> None:
     header = parse_header(markdown_path.read_text(encoding="utf-8"))
     metadata = metadata_map(header)
     language = document_language(metadata, header.body_lines)
-    _, validation_lines, report_lines = extract_validation_section(header.body_lines)
-    validation_entries = validation_entries_from_section(validation_lines, language)
-    if not validation_entries:
-        legacy_test_status = metadata.get("teststand") or metadata.get("tests")
-        if legacy_test_status:
-            validation_entries = validation_entries_from_text(legacy_test_status, language)
+    validation_entries, report_lines = review_validation(header, language)
     findings = collect_findings(report_lines)
     counts = {"blocking": 0, "warning": 0, "suggestion": 0}
     for finding in findings:
