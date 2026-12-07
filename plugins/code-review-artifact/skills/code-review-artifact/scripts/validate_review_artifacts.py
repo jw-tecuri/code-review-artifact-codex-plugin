@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
+from render_review_html import INLINE_IMAGE_TARGET, is_finding_section, is_finding_title
+
 
 VOID_TAGS = {
     "area",
@@ -140,6 +142,7 @@ def markdown_semantics(markdown: str) -> tuple[int, int, list[str]]:
     legacy_validation_items = 0
     in_fence = False
     in_validation = False
+    in_findings = False
     for line in markdown.splitlines():
         stripped = line.strip()
         if stripped.startswith("```"):
@@ -149,6 +152,7 @@ def markdown_semantics(markdown: str) -> tuple[int, int, list[str]]:
             continue
         if stripped.startswith("## "):
             title = normalize_section_title(stripped[3:])
+            in_findings = is_finding_section(stripped[3:])
             in_validation = title in {
                 "validation",
                 "validation status",
@@ -158,10 +162,10 @@ def markdown_semantics(markdown: str) -> tuple[int, int, list[str]]:
                 "teststand",
             }
             continue
-        if stripped.startswith("### "):
-            title = stripped[4:].casefold()
-            if title.startswith(("finding ", "befund ")):
-                findings += 1
+        if stripped.startswith("### ") and is_finding_title(
+            stripped[4:].strip(), in_findings=in_findings and not in_validation
+        ):
+            findings += 1
         legacy_match = re.match(
             r"^\*\*(?:teststand|tests):\*\*\s*(.+)$",
             stripped,
@@ -261,6 +265,10 @@ class ReviewHTMLInspector(HTMLParser):
             if tag == "a" and attribute == "href":
                 if not is_safe_navigation_link(value):
                     self.active_attributes.append((tag, attribute))
+                continue
+            if tag == "img" and attribute == "src":
+                if not INLINE_IMAGE_TARGET.fullmatch(value):
+                    self.external_dependencies += 1
                 continue
             if attribute in SRCSET_ATTRIBUTES:
                 self.external_dependencies += 1

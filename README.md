@@ -1,8 +1,8 @@
 # Code Review Artifact Codex Plugin
 
-Code Review Artifact packages the `$code-review-artifact` skill for Codex. It reviews branches, pull requests, patches, and local diffs, then creates two durable review artifacts: Markdown and a self-contained, script-free HTML report under Python's writable system-temp directory by default.
+Code Review Artifact packages the `$code-review-artifact` skill for Codex. It reviews branches, pull requests, patches, and local diffs, then creates two review artifacts: Markdown and a self-contained, script-free HTML report under Python's writable system-temp directory by default.
 
-The report is designed primarily for constructive feedback to junior developers. It emphasizes evidence-based strengths, prioritized next actions, focused syntax-highlighted snippets, concrete recommendations, and verification steps. Generated artifacts stay outside the active repository by default in a private system-temp directory.
+The report is designed primarily for constructive feedback to junior developers. It emphasizes evidence-based strengths, prioritized next actions, focused syntax-highlighted snippets, concrete recommendations, and verification steps. Generated artifacts stay outside the active repository by default in a private system-temp directory. On subsequent runs, the plugin prunes marked output folders older than 14 days and keeps at most 40. Copy reports you want to keep to a permanent location.
 
 ## Install
 

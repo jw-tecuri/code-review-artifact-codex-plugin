@@ -230,6 +230,7 @@ p { margin: 0 0 12px; }
 strong { color: var(--text-strong); font-weight: 750; }
 a { color: var(--brand); text-decoration-thickness: 1px; text-underline-offset: 2px; }
 a:hover { color: var(--accent-strong); }
+img.review-image { display: block; max-width: 100%; height: auto; }
 hr { height: 1px; margin: 22px 0; border: 0; background: var(--border); }
 
 ul, ol {
@@ -786,16 +787,36 @@ def action_required_key(value: str) -> str:
     return "info"
 
 
+FINDING_SEVERITY_HEADING = re.compile(
+    r"^\[\s*(kritisch|hoch|mittel[- ]hoch|mittel|niedrig|sehr niedrig|hinweis|"
+    r"critical|blocker|high|medium[- ]high|medium|low|very low|warning|info|minor|major|suggestion)"
+    r"\s*\]\s*\S",
+    re.I,
+)
+
+
 def finding_info(title: str, lines: list[str]) -> FindingInfo:
+    heading = FINDING_SEVERITY_HEADING.match(title)
+    if heading:
+        # rv-review can wrap the Bitbucket link onto the next line.
+        lines = list(lines)
+        for i in range(len(lines) - 1):
+            if (
+                lines[i].strip().startswith("**Ort:**")
+                and lines[i].rstrip().endswith("·")
+                and lines[i + 1].lstrip().startswith("[")
+            ):
+                lines[i:i + 2] = [lines[i].rstrip() + " " + lines[i + 1].lstrip()]
+                break
     fields = structured_fields(lines)
-    severity = fields.get("schweregrad") or fields.get("severity", "")
+    severity = fields.get("schweregrad") or fields.get("severity") or (heading[1] if heading else "")
     return FindingInfo(
         title=title,
         lines=lines,
         severity=severity,
         category=fields.get("kategorie") or fields.get("category", ""),
         finding_id=fields.get("id", ""),
-        file=fields.get("datei") or fields.get("file", ""),
+        file=fields.get("datei") or fields.get("file") or fields.get("ort", ""),
         confidence=fields.get("confidence") or fields.get("konfidenz") or fields.get("sicherheit", ""),
         action_required=(
             fields.get("handlungsbedarf")
@@ -870,9 +891,18 @@ def render_file_references(value: str) -> str:
     return f'<div class="finding-file"><ul class="finding-files">{items}</ul></div>'
 
 
-def is_finding_title(title: str) -> bool:
+def is_finding_section(title: str) -> bool:
+    normalized = normalize_anchor_text(title).strip()
+    return bool(re.match(r"^(?:\d+[.)]\s*)?(?:befunde?|findings?)\b", normalized, re.I))
+
+
+def is_finding_title(title: str, *, in_findings: bool = False) -> bool:
     normalized = normalize_anchor_text(title).casefold()
-    return normalized.startswith("befund ") or normalized.startswith("finding ")
+    return not is_affected_files_title(title) and (
+        in_findings
+        or normalized.startswith(("befund ", "finding "))
+        or bool(FINDING_SEVERITY_HEADING.match(title))
+    )
 
 
 def collect_nested_lines(lines: list[str], index: int) -> tuple[list[str], int]:
@@ -892,9 +922,17 @@ def collect_nested_lines(lines: list[str], index: int) -> tuple[list[str], int]:
 def collect_findings(lines: list[str]) -> list[FindingInfo]:
     findings: list[FindingInfo] = []
     index = 0
+    in_fence = False
+    in_findings = False
     while index < len(lines):
         stripped = lines[index].strip()
-        if stripped.startswith("### ") and is_finding_title(stripped[4:].strip()):
+        if stripped.startswith("```"):
+            in_fence = not in_fence
+        if not in_fence and stripped.startswith("## "):
+            in_findings = is_finding_section(stripped[3:])
+        if not in_fence and stripped.startswith("### ") and is_finding_title(
+            stripped[4:].strip(), in_findings=in_findings
+        ):
             title = stripped[4:].strip()
             nested, index = collect_nested_lines(lines, index + 1)
             findings.append(finding_info(title, nested))
@@ -1191,23 +1229,12 @@ def validation_entries_from_section(lines: list[str], language: str) -> list[Val
                 check = cells[check_index]
                 status = cells[status_index]
                 outcome = cells[outcome_index]
-                explicit_status_key = explicit_validation_status_key(status)
-                status_key = explicit_status_key
-                if explicit_status_key is None:
+                status_key = explicit_validation_status_key(status)
+                if status_key is None:
                     status_key = validation_status_key(f"{status} {outcome}")
-                else:
-                    outcome_key = validation_status_key(outcome)
-                    if (
-                        outcome_key in {"fail", "skipped"}
-                        or (explicit_status_key == "pass" and outcome_key == "warning")
-                        or (explicit_status_key == "fail" and outcome_key == "pass")
-                    ):
-                        status_key = outcome_key
-                source_status = plain_inline_value(status)
-                if explicit_status_key is not None and status_key != explicit_status_key:
                     status = validation_status_label(status_key, language)
                 else:
-                    status = source_status or validation_status_label(status_key, language)
+                    status = plain_inline_value(status)
             elif len(cells) == 2:
                 check, outcome = cells
                 status_key = validation_status_key(outcome)
@@ -1396,12 +1423,28 @@ def find_link_target_end(text: str, start: int) -> int:
     return -1
 
 
+INLINE_IMAGE_TARGET = re.compile(r"data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}")
+
+
 def inline_markdown(text: str) -> str:
     parts: list[str] = []
     index = 0
     plain_start = 0
 
     while index < len(text):
+        if text.startswith("![", index):
+            label_end = text.find("](", index + 2)
+            target_end = find_link_target_end(text, label_end + 2) if label_end != -1 else -1
+            if target_end != -1:
+                parts.append(html.escape(text[plain_start:index]))
+                target = text[label_end + 2:target_end].strip()
+                if INLINE_IMAGE_TARGET.fullmatch(target):
+                    alt = html.escape(text[index + 2:label_end], quote=True)
+                    parts.append(f'<img class="review-image" alt="{alt}" src="{target}">')
+                else:
+                    parts.append(html.escape(text[index:target_end + 1]))
+                index = plain_start = target_end + 1
+                continue
         if text[index] == "[":
             label_end = text.find("](", index + 1)
             target_end = find_link_target_end(text, label_end + 2) if label_end != -1 else -1
@@ -1622,7 +1665,7 @@ def highlight_code(code: str, lang: str) -> str:
         return highlight_shell(code)
     if lang in {"sql", "postgres", "mysql"}:
         return highlight_sql(code)
-    if lang in {"ts", "tsx", "typescript", "js", "jsx", "javascript", "java", "kt", "kotlin", "cs", "csharp", "c", "cpp", "go", "swift"}:
+    if lang in {"ts", "tsx", "typescript", "js", "jsx", "javascript", "java", "kt", "kotlin", "cs", "csharp", "c", "cpp", "go", "swift", "json", "jsonc"}:
         return highlight_c_like(code)
     return html.escape(code)
 
@@ -1700,6 +1743,7 @@ def render_blocks(
     paragraph_lines: list[str] = []
     index = 0
     section_open = False
+    in_findings = False
 
     def flush_paragraph() -> None:
         if paragraph_lines:
@@ -1760,6 +1804,7 @@ def render_blocks(
         if stripped.startswith("## "):
             flush_paragraph()
             title = stripped[3:].strip()
+            in_findings = is_finding_section(title)
             anchor = slugify(title, used_anchors)
             if inner:
                 blocks.append(f'<h2 id="{anchor}">{inline_markdown(title)}</h2>')
@@ -1801,7 +1846,7 @@ def render_blocks(
                     '</details>'
                 )
                 continue
-            if is_finding_title(title):
+            if is_finding_title(title, in_findings=in_findings):
                 anchor = slugify(title, used_anchors)
                 nested, index = collect_nested_lines(lines, index + 1)
                 while nested and nested[-1].strip() in {"", "---"}:
@@ -1812,11 +1857,11 @@ def render_blocks(
                 action_key = action_required_key(info.action_required)
                 known_fields = {
                     "kategorie", "category", "schweregrad", "severity", "id",
-                    "datei", "file", "confidence", "konfidenz", "sicherheit",
+                    "datei", "file", "ort", "confidence", "konfidenz", "sicherheit",
                     "handlungsbedarf", "action required", "action", "priorität", "priority",
                 }
                 body_lines = []
-                for nested_line in nested:
+                for nested_line in info.lines:
                     field_match = STRUCTURED_FIELD_RE.match(nested_line.strip())
                     if field_match and field_match.group(1).strip().casefold() in known_fields:
                         continue
@@ -1824,7 +1869,7 @@ def render_blocks(
                 german_finding = title.casefold().startswith("befund ") or any(
                     STRUCTURED_FIELD_RE.match(line.strip())
                     and STRUCTURED_FIELD_RE.match(line.strip()).group(1).strip().casefold()
-                    in {"kategorie", "schweregrad", "datei", "sicherheit", "handlungsbedarf"}
+                    in {"kategorie", "schweregrad", "datei", "ort", "sicherheit", "handlungsbedarf"}
                     for line in nested
                 )
                 tags = []

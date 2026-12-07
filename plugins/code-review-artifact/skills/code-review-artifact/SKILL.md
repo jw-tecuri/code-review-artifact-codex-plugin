@@ -14,6 +14,10 @@ Use `scripts/create_review_artifacts.py` for new and existing Markdown. It write
 
 ## Workflow
 
+If the user already has a review, including `rv-review` output, render the existing Markdown unchanged with `--markdown-file`. Do not re-review or reformat it.
+
+If no review exists:
+
 1. Establish review scope: branch, PR, patch, changed files, base branch, or user-provided files.
 2. Inspect the diff, surrounding code, project conventions, and existing tests before judging. Prefer `rg`, `git diff`, and `git show`.
 3. Review correctness first: regressions, edge cases, security, data integrity, accessibility, API contracts, migrations, and missing tests.
@@ -182,7 +186,7 @@ python3 <skill_dir>/scripts/validate_review_artifacts.py \
   --manifest '<artifact-directory>/manifest.json'
 ```
 
-The dependency-free renderer supports German `### Befund …` and English `### Finding …` cards, standard report Markdown, safe links, and syntax-highlighted fenced code blocks for common languages. The validator treats HTML classes as unordered semantic tokens.
+The dependency-free renderer supports German `### Befund …` and English `### Finding …` cards, as well as `rv-review` headings like `### [Kritisch] F1 – …` with `Ort` links. Known bracketed severity headings and third-level headings inside a Findings/Befunde section also become finding cards. Fenced JSON/JSONC is highlighted. Embed screenshots as base64 PNG, JPEG, GIF, or WebP Markdown images for offline HTML; remote and local image references are not loaded. The validator treats HTML classes as unordered semantic tokens.
 
 After changing scripts, run `python3 -m unittest discover -s scripts -p 'test_*.py'`.
 

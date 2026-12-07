@@ -101,6 +101,7 @@ class ReviewArtifactValidatorTests(unittest.TestCase):
             "script": ("</body>", "<script>alert(1)</script></body>"),
             "external dependency": ("</head>", '<link href="remote.css"></head>'),
             "remote resource attribute": ("</body>", '<img src="https://example.com/pixel.png"></body>'),
+            "non-raster data image": ("</body>", '<img src="data:image/svg+xml;base64,PHN2Zy8+"></body>'),
             "blocked object": ("</body>", '<object data="https://example.com/payload"></object></body>'),
             "iframe srcdoc": ("</body>", '<iframe srcdoc="&lt;p&gt;embedded&lt;/p&gt;"></iframe></body>'),
             "meta refresh": ("</head>", '<meta http-equiv="refresh" content="0;url=https://example.com"></head>'),

@@ -668,27 +668,29 @@ class ValidationTests(unittest.TestCase):
         self.assertEqual([entry.status_key for entry in entries], ["pass", "fail"])
         self.assertEqual([entry.status for entry in entries], ["Passed", "Failed"])
 
-    def test_stronger_outcome_evidence_overrides_contradictory_pass_status(self) -> None:
+    def test_explicit_status_wins_over_result_prose(self) -> None:
         entries = validation_entries_from_section(
             [
-                "| Check | Status | Outcome |",
+                "| Check | Result | Status |",
                 "| --- | --- | --- |",
-                "| unit | Passed | 119 passed, 1 failed |",
-                "| build | Passed | Completed with a budget warning |",
+                "| unit | 10 passed; one test covers expected errors | Passed |",
+                "| integration | 10 passed, 1 assertion mismatch | Failed |",
+                "| build | All checks passed; the warning text is expected | Passed |",
+                "| E2E | Backend unavailable | Failed |",
             ],
             "en",
         )
 
-        self.assertEqual([entry.status_key for entry in entries], ["fail", "warning"])
-        self.assertEqual([entry.status for entry in entries], ["Failed", "Warning"])
+        self.assertEqual([entry.status_key for entry in entries], ["pass", "fail", "pass", "fail"])
+        self.assertEqual([entry.status for entry in entries], ["Passed", "Failed", "Passed", "Failed"])
 
-    def test_factual_outcome_corrects_failed_status_and_environment_blocker(self) -> None:
+    def test_result_prose_is_used_without_a_recognized_status(self) -> None:
         entries = validation_entries_from_section(
             [
                 "| Prüfung | Status | Ergebnis |",
                 "| --- | --- | --- |",
-                "| `git diff --check` | Fehlgeschlagen | Keine Whitespace-Fehler |",
-                "| E2E | Fehlgeschlagen | Backend nicht erreichbar; 1 Login-Fehler; Umgebungsblocker |",
+                "| `git diff --check` | | Keine Whitespace-Fehler |",
+                "| E2E | unbekannt | Backend nicht erreichbar; Umgebungsblocker |",
             ],
             "de",
         )

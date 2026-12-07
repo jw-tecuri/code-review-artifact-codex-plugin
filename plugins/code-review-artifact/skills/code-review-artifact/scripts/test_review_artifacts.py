@@ -789,10 +789,10 @@ Keep → — − … and\u00a0spacing exactly.
 | Prüfung | Ergebnis | Status |
 | --- | --- | --- |
 | `npm test` | 142 Tests bestanden | Erfolgreich |
-| Integration tests | 1 Test fehlgeschlagen | Fehlgeschlagen |
+| Integration tests | 10 passed, 1 assertion mismatch | Fehlgeschlagen |
 | `git diff | sed` | Ausgabe enthält A \\| B | Erfolgreich |
-| `git diff --check` | Keine Whitespace-Fehler | Fehlgeschlagen |
-| Notiz-E2E | Backend auf localhost:8080 nicht erreichbar; Umgebungsblocker | Fehlgeschlagen |
+| `git diff --check` | Keine Whitespace-Fehler | Erfolgreich |
+| Notiz-E2E | Backend auf localhost:8080 nicht erreichbar; Umgebungsblocker | Nicht ausgeführt |
 
 ---
 
@@ -865,6 +865,11 @@ Extract the repeated mapping.
             self.assertIn('<code>git diff | sed</code>', html_text)
             self.assertIn('Ausgabe enthält A | B', html_text)
             self.assertIn(
+                '10 passed, 1 assertion mismatch</td>'
+                '<td data-label="Status"><span class="validation-badge validation-fail">Fehlgeschlagen</span>',
+                html_text,
+            )
+            self.assertIn(
                 '<code>git diff --check</code></td><td data-label="Ergebnis">Keine Whitespace-Fehler</td>'
                 '<td data-label="Status"><span class="validation-badge validation-pass">Erfolgreich</span>',
                 html_text,
@@ -886,6 +891,81 @@ Extract the repeated mapping.
             self.assertIn('<span class="finding-id">SEC-001</span>', html_text)
             self.assertNotIn("<script", html_text.lower())
             self.assertNotIn("onclick=", html_text.lower())
+
+    def test_existing_rv_review_renders_as_is_with_severity_and_file_links(self) -> None:
+        markdown = """# Code-Review: PR 42 / demo
+
+## Findings
+
+### [Kritisch] F1 – Gegenprobe
+
+**Ort:** [src/app.py:42](/tmp/src/app.py:42) ·
+[Bitbucket](https://bitbucket.org/example/demo/src/abc/src/app.py#lines-42)
+**Problem:** Die Prüfung fehlt.
+
+![Screenshot](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0uQAAAAASUVORK5CYII=)
+
+![Remote](https://example.com/image.png)
+
+```json
+{"count": 42}
+```
+
+```jsonc
+// comment
+{"count": 42}
+```
+
+### [Niedrig] F2 – Ausgabe
+
+**Ort:** `src/app.py:50`
+
+### A plain finding heading
+
+A finding by section context.
+
+## Nicht geprüft
+
+### [High] Another finding without an ID
+
+A finding by severity heading.
+
+```markdown
+### [Hoch] F3 – Beispiel, kein Befund
+```
+
+### [Draft] Other heading
+"""
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            source = base / "existing.md"
+            source.write_bytes(markdown.encode("utf-8"))
+            result = subprocess.run(
+                [
+                    sys.executable, "-B", str(CREATE_SCRIPT),
+                    "--name", "rv-42", "--workspace", str(base / "workspace"),
+                    "--root", str(base / "artifacts"), "--markdown-file", str(source),
+                ],
+                text=True, capture_output=True, check=True,
+            )
+            manifest = json.loads(result.stdout)
+            self.assertTrue(manifest["verification"]["html_valid"])
+            self.assertEqual(manifest["verification"]["findings"], 4)
+            self.assertEqual(manifest["verification"]["severity_critical_or_high"], 2)
+            self.assertEqual(manifest["verification"]["code_blocks"], 3)
+            self.assertEqual(manifest["verification"]["scripts"], 0)
+            self.assertEqual(manifest["verification"]["external_dependencies"], 0)
+            self.assertEqual(Path(manifest["markdown"]).read_bytes(), source.read_bytes())
+            html_text = Path(manifest["html"]).read_text(encoding="utf-8")
+            self.assertIn('class="finding severity-critical"', html_text)
+            self.assertIn('class="finding severity-suggestion"', html_text)
+            self.assertIn('href="/tmp/src/app.py:42"', html_text)
+            self.assertIn('href="https://bitbucket.org/example/demo/src/abc/src/app.py#lines-42"', html_text)
+            self.assertIn("<strong>Problem:</strong> Die Prüfung fehlt.", html_text)
+            self.assertIn('<img class="review-image" alt="Screenshot" src="data:image/png;base64,', html_text)
+            self.assertNotIn('src="https://example.com/image.png"', html_text)
+            self.assertEqual(html_text.count('<span class="tok-number">42</span>'), 2)
+            self.assertIn('<span class="tok-comment">// comment</span>', html_text)
 
     def test_dashboard_derives_file_count_when_metadata_is_absent(self) -> None:
         markdown = """# Code Review - Derived scope
